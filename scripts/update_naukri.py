@@ -11,7 +11,10 @@ from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import (
+    StaleElementReferenceException,
+    TimeoutException,
+)
 
 
 # 1. Project directories
@@ -174,6 +177,45 @@ def toggle_terminal_period(text):
     return content + "." + trailing_whitespace, True
 
 
+SUMMARY_FIELD_LOCATORS = (
+    (By.ID, "profileSummaryTxt"),
+    (By.CSS_SELECTOR, '[role="dialog"] textarea'),
+    (By.CSS_SELECTOR, '[aria-modal="true"] textarea'),
+    (
+        By.CSS_SELECTOR,
+        'textarea[id*="summary" i], '
+        'textarea[name*="summary" i], '
+        'textarea[placeholder*="summary" i]'
+    ),
+    (
+        By.XPATH,
+        "//button[normalize-space()='Save']"
+        "/ancestor::div[position()<=5]//textarea"
+    ),
+    (By.CSS_SELECTOR, "textarea[maxlength]"),
+    (
+        By.XPATH,
+        "//button[normalize-space()='Save']"
+        "/ancestor::div[position()<=5]//*[@contenteditable='true']"
+    ),
+)
+
+
+def find_visible_summary_field(driver):
+    if not hasattr(driver, "find_elements"):
+        element = driver.find_element(By.ID, "profileSummaryTxt")
+        return element if element is not None else False
+
+    for locator in SUMMARY_FIELD_LOCATORS:
+        for element in driver.find_elements(*locator):
+            try:
+                if element.is_displayed():
+                    return element
+            except StaleElementReferenceException:
+                continue
+    return False
+
+
 def toggle_profile_summary(driver):
     wait = WebDriverWait(driver, 30)
     summary_link = wait.until(
@@ -201,10 +243,12 @@ def toggle_profile_summary(driver):
     )
     edit_button.click()
 
-    summary_field = wait.until(
-        EC.visibility_of_element_located(
-            (By.ID, "profileSummaryTxt")
-        )
+    summary_field = wait.until(find_visible_summary_field)
+    logger.info(
+        "Located summary field: tag=%s id=%r name=%r",
+        getattr(summary_field, "tag_name", None),
+        summary_field.get_attribute("id"),
+        summary_field.get_attribute("name"),
     )
     current_summary = summary_field.get_attribute("value") or ""
     updated_summary, added_period = toggle_terminal_period(
@@ -234,9 +278,7 @@ def toggle_profile_summary(driver):
     save_button.click()
     try:
         wait.until(
-            EC.invisibility_of_element_located(
-                (By.ID, "profileSummaryTxt")
-            )
+            lambda browser: not find_visible_summary_field(browser)
         )
     except TimeoutException as exc:
         raise RuntimeError(
@@ -255,11 +297,7 @@ def toggle_profile_summary(driver):
         )
     )
     edit_button.click()
-    saved_field = wait.until(
-        EC.visibility_of_element_located(
-            (By.ID, "profileSummaryTxt")
-        )
-    )
+    saved_field = wait.until(find_visible_summary_field)
     if (saved_field.get_attribute("value") or "") != updated_summary:
         raise RuntimeError(
             "The saved Profile Summary did not match the requested "
@@ -374,6 +412,33 @@ def main():
                     "profileSummaryTxt elements found: %d (displayed: %s)",
                     len(editors),
                     [el.is_displayed() for el in editors],
+                )
+                textareas = driver.find_elements(By.TAG_NAME, "textarea")
+                logger.error(
+                    "All textarea elements: %s",
+                    [
+                        (
+                            el.get_attribute("id"),
+                            el.get_attribute("name"),
+                            el.get_attribute("maxlength"),
+                            el.is_displayed(),
+                        )
+                        for el in textareas
+                    ],
+                )
+                editables = driver.find_elements(
+                    By.CSS_SELECTOR, '[contenteditable="true"]'
+                )
+                logger.error(
+                    "All contenteditable elements: %s",
+                    [
+                        (el.tag_name, el.get_attribute("id"), el.is_displayed())
+                        for el in editables
+                    ],
+                )
+                logger.error(
+                    "iframe count: %d",
+                    len(driver.find_elements(By.TAG_NAME, "iframe")),
                 )
                 error_shot = LOG_DIR / (
                     f"error-{datetime.now():%Y%m%d-%H%M%S}.png"
