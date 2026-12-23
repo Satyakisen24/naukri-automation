@@ -63,7 +63,7 @@ def open_profile(config):
     options.add_argument(
         f"--user-data-dir={profile_path.resolve()}"
     )
-    options.add_argument("--start-maximized")
+    options.add_argument("--window-size=1920,1080")
     options.add_argument("--disable-notifications")
 
     driver = webdriver.Chrome(options=options)
@@ -340,6 +340,48 @@ def main():
         )
 
     except Exception:
+        if driver is not None:
+            try:
+                logger.error("Failure URL: %s", driver.current_url)
+                logger.error("Failure title: %s", driver.title)
+                exact_edit = driver.find_elements(
+                    By.CSS_SELECTOR, '[aria-label="Edit profile summary"]'
+                )
+                logger.error(
+                    "Elements matching exact edit selector: %d (states: %s)",
+                    len(exact_edit),
+                    [
+                        f"displayed={el.is_displayed()},enabled={el.is_enabled()}"
+                        for el in exact_edit
+                    ],
+                )
+                summary_labels = driver.find_elements(
+                    By.CSS_SELECTOR, '[aria-label*="summary" i]'
+                )
+                logger.error(
+                    "Elements with 'summary' in aria-label: %s",
+                    [
+                        (
+                            el.tag_name,
+                            el.get_attribute("aria-label"),
+                            el.is_displayed(),
+                        )
+                        for el in summary_labels
+                    ],
+                )
+                editors = driver.find_elements(By.ID, "profileSummaryTxt")
+                logger.error(
+                    "profileSummaryTxt elements found: %d (displayed: %s)",
+                    len(editors),
+                    [el.is_displayed() for el in editors],
+                )
+                error_shot = LOG_DIR / (
+                    f"error-{datetime.now():%Y%m%d-%H%M%S}.png"
+                )
+                driver.save_screenshot(str(error_shot))
+                logger.error("Failure screenshot saved: %s", error_shot)
+            except Exception:
+                logger.exception("Could not capture failure diagnostics")
         logger.exception("Automation failed")
         raise
 
