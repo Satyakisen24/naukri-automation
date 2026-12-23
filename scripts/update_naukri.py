@@ -196,7 +196,7 @@ def toggle_profile_summary(driver):
     )
     edit_button = wait.until(
         EC.element_to_be_clickable(
-            (By.CSS_SELECTOR, '[aria-label="Edit profile summary"]')
+            (By.CSS_SELECTOR, '[aria-label="Edit profile summary" i]')
         )
     )
     edit_button.click()
@@ -251,7 +251,7 @@ def toggle_profile_summary(driver):
     )
     edit_button = wait.until(
         EC.element_to_be_clickable(
-            (By.CSS_SELECTOR, '[aria-label="Edit profile summary"]')
+            (By.CSS_SELECTOR, '[aria-label="Edit profile summary" i]')
         )
     )
     edit_button.click()
@@ -345,7 +345,7 @@ def main():
                 logger.error("Failure URL: %s", driver.current_url)
                 logger.error("Failure title: %s", driver.title)
                 exact_edit = driver.find_elements(
-                    By.CSS_SELECTOR, '[aria-label="Edit profile summary"]'
+                    By.CSS_SELECTOR, '[aria-label="Edit profile summary" i]'
                 )
                 logger.error(
                     "Elements matching exact edit selector: %d (states: %s)",
